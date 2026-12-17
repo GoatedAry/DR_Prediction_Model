@@ -43,7 +43,7 @@ def simulate_api_inference(csv_path="train.csv", img_dir="train_images", weights
 
     # 1. Save pure visual heatmap for the frontend to render as a base layer
     heatmap_overlay = exp.generate_standard_heatmap_overlay(grayscale_cam, raw_image_pil, image_size=224)
-    heatmap_img = Image.fromarray((heatmap_overlay * 255).astype('uint8'))
+    heatmap_img = Image.fromarray(heatmap_overlay.astype('uint8'))
     heatmap_filename = f"heatmap_base_{img_id}.png"
     heatmap_img.save(heatmap_filename)
 

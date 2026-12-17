@@ -18,7 +18,7 @@ ARTIFACT_DIR.mkdir(parents=True, exist_ok=True)
 RESULTS_DIR.mkdir(parents=True, exist_ok=True)
 
 
-def _find_data_root() -> Path:
+def _find_data_root(required: bool = True) -> Path | None:
     """Locates the CGMacros dataset root (the folder that directly contains
     bio.csv and the CGMacros-XXX/ subfolders).
 
@@ -34,8 +34,7 @@ def _find_data_root() -> Path:
          non-dataset directories (venv, .git, __pycache__, node_modules,
          the code package dirs themselves) are skipped for speed and to
          avoid false matches.
-      3. Raises a clear, actionable error if nothing is found -- rather than
-         letting pandas fail later with a confusing FileNotFoundError.
+      3. Raises a clear, actionable error if required=True, or returns None.
     """
     env_override = os.environ.get("CGMACROS_DATA_ROOT")
     if env_override:
@@ -52,6 +51,7 @@ def _find_data_root() -> Path:
         "venv", ".venv", "env", ".git", "__pycache__", "node_modules",
         "config", "preprocessing", "features", "modeling", "experiments",
         "llm", "api", "tests", "artifacts", "results", ".idea", ".vscode",
+        "backend", "dia-model", "src", "public", "retinopathy", "diabetes", "testing",
     }
     max_depth = 4
     root_depth = len(PROJECT_ROOT.parts)
@@ -63,6 +63,9 @@ def _find_data_root() -> Path:
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and not d.startswith(".")]
         if "bio.csv" in filenames:
             return Path(dirpath)
+
+    if not required:
+        return None
 
     raise FileNotFoundError(
         "Could not find bio.csv anywhere under "
@@ -80,8 +83,17 @@ def _find_data_root() -> Path:
     )
 
 
-DATA_ROOT = _find_data_root()
-BIO_CSV = DATA_ROOT / "bio.csv"
+def get_data_root() -> Path:
+    root = DATA_ROOT if DATA_ROOT is not None else _find_data_root(required=True)
+    return root
+
+
+def get_bio_csv() -> Path:
+    return get_data_root() / "bio.csv"
+
+
+DATA_ROOT = _find_data_root(required=False)
+BIO_CSV = (DATA_ROOT / "bio.csv") if DATA_ROOT is not None else None
 
 # ---------------------------------------------------------------------------
 # Glucose thresholds (mg/dL) — clinically standard, all configurable here

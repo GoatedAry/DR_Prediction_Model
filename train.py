@@ -1,5 +1,12 @@
+import os
+import sys
 import torch
 from torch.utils.data import DataLoader, random_split
+
+DIA_MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dia-model")
+if DIA_MODEL_DIR not in sys.path:
+    sys.path.insert(0, DIA_MODEL_DIR)
+
 from model import DRModel
 from dataset import RetinalDataset
 from preprocessing import get_training_transforms, get_validation_transforms

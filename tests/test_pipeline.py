@@ -20,7 +20,7 @@ except ImportError:  # pytest unavailable in this offline sandbox; tests can
 
 from preprocessing.labeling import load_bio_with_labels, label_from_a1c
 from modeling.splits import stratified_group_kfold_splits, leave_one_participant_out_splits
-from config.config import ARTIFACT_DIR
+from config.config import ARTIFACT_DIR, BIO_CSV
 
 
 def test_label_thresholds():
@@ -34,6 +34,10 @@ def test_label_thresholds():
 
 
 def test_bio_labels_present_for_all_participants():
+    if BIO_CSV is None:
+        if pytest:
+            pytest.skip("CGMacros bio.csv not present locally")
+        return
     bio = load_bio_with_labels()
     assert bio["label"].notna().all(), "Every participant should have a derivable label"
     assert set(bio["label"].unique()) <= {"Healthy", "Pre-T2D", "T2D"}

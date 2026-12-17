@@ -7,9 +7,9 @@ only verify that the public interface and result schema exist.
 
 import pytest
 
-from ml.diabetes.model import DiabetesModel
-from ml.diabetes.predictor import DiabetesPredictor
-from ml.diabetes.schemas import DiabetesPrediction
+from diabetes.model import DiabetesModel
+from diabetes.predictor import DiabetesPredictor
+from diabetes.schemas import DiabetesPrediction
 
 
 def test_diabetes_predictor_exists():

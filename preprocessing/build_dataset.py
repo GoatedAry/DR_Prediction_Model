@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from config.config import DATA_ROOT, ARTIFACT_DIR
+from config.config import get_data_root, ARTIFACT_DIR
 from preprocessing.labeling import load_bio_with_labels
 from preprocessing.cgm_cleaning import clean_participant_cgm
 from features.cgm_features import build_cgm_feature_vector
@@ -26,7 +26,7 @@ CLINICAL_COLS = ["age", "gender", "bmi", "hba1c", "fasting_glucose", "fasting_in
 
 
 def _participant_file_map() -> dict:
-    files = sorted(glob.glob(str(DATA_ROOT / "CGMacros-*" / "CGMacros-*.csv")))
+    files = sorted(glob.glob(str(get_data_root() / "CGMacros-*" / "CGMacros-*.csv")))
     out = {}
     for f in files:
         m = re.search(r"CGMacros-(\d+)\.csv$", f)

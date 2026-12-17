@@ -18,16 +18,17 @@ from pathlib import Path
 
 import cv2
 import numpy as np
+import pytest
 import torch
 from torch import nn
 
-from ml.retinopathy.predictor import (
+from retinopathy.predictor import (
     IMAGENET_MEAN,
     IMAGENET_STD,
     STAGE_NAMES,
 )
-from ml.retinopathy.preprocessing import preprocess_fundus_image
-from ml.retinopathy.schemas import RetinopathyPrediction
+from retinopathy.preprocessing import preprocess_fundus_image
+from retinopathy.schemas import RetinopathyPrediction
 
 
 class DummyDRModel(nn.Module):
@@ -210,7 +211,7 @@ def test_predictor_returns_prediction(tmp_path):
         RetinopathyPrediction,
     )
 
-    assert result.raw_score == 2.734
+    assert result.raw_score == pytest.approx(2.734, abs=1e-5)
     assert result.stage == 3
     assert result.prediction == "Severe NPDR"
 

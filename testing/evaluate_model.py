@@ -1,8 +1,14 @@
+import os
 import sys
 import torch
 from torch.utils.data import DataLoader, random_split
 
-sys.path.append('..')
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+DIA_MODEL_DIR = os.path.join(PROJECT_ROOT, "dia-model")
+for p in (DIA_MODEL_DIR, PROJECT_ROOT):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
 from model import DRModel
 from dataset import RetinalDataset
 from preprocessing import get_validation_transforms
@@ -12,8 +18,8 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print(f"Running evaluation on {device}...")
     
-    model = DRModel(num_classes=5).to(device)
-    model.load_state_dict(torch.load('../best_weights.pth', map_location=device))
+    model = DRModel(num_classes=5, pretrained=False).to(device)
+    model.load_state_dict(torch.load(os.path.join(DIA_MODEL_DIR, "best_weights.pth"), map_location=device, weights_only=True))
     model.eval()
     
     # Load full dataset using the same parameters as train.py

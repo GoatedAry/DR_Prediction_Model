@@ -13,7 +13,7 @@ be used to cross-check borderline A1c cases), but A1c is the primary label
 source since it is available and complete for all 45 participants.
 """
 import pandas as pd
-from config.config import BIO_CSV, A1C_HEALTHY_MAX, A1C_PREDIABETES_MAX
+from config.config import get_bio_csv, A1C_HEALTHY_MAX, A1C_PREDIABETES_MAX
 
 
 def label_from_a1c(a1c: float) -> str:
@@ -28,7 +28,7 @@ def label_from_a1c(a1c: float) -> str:
 
 def load_bio_with_labels() -> pd.DataFrame:
     """Load bio.csv, clean column names, attach the classification label."""
-    bio = pd.read_csv(BIO_CSV)
+    bio = pd.read_csv(get_bio_csv())
     bio.columns = [c.strip() for c in bio.columns]
 
     rename_map = {

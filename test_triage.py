@@ -1,5 +1,12 @@
+import os
+import sys
 import torch
 import matplotlib.pyplot as plt
+
+DIA_MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "dia-model")
+if DIA_MODEL_DIR not in sys.path:
+    sys.path.insert(0, DIA_MODEL_DIR)
+
 from clinical_triage import ClinicalTriageSystem
 
 def run_visual_triage_tests():

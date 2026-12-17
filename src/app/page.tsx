@@ -1113,7 +1113,7 @@ export default function Home() {
 
     const fetchPromise = (async () => {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 7000); // 7s maximum timeout
+      const timeoutId = setTimeout(() => controller.abort(), 30000); // 30s timeout for CPU inference + Grad-CAM
 
       try {
         const backendUrl = process.env.NEXT_PUBLIC_BACKEND_URL || "http://127.0.0.1:8000";
@@ -1124,23 +1124,19 @@ export default function Home() {
         });
         clearTimeout(timeoutId);
         if (!response.ok) {
-          throw new Error(`HTTP error ${response.status}`);
+          let detail = `HTTP ${response.status}`;
+          try {
+            const errJson = await response.json();
+            if (errJson?.detail) detail = `${detail}: ${errJson.detail}`;
+          } catch {
+            // ignore non-JSON error body
+          }
+          throw new Error(detail);
         }
         return (await response.json()) as DiagnosticState;
       } catch (err) {
         clearTimeout(timeoutId);
-        console.warn("Backend unavailable or timed out, using fallback reference result", err);
-        return {
-          continuous_score: 0.08,
-          clamped_score: 0.08,
-          integer_stage: 0,
-          stage_label: "No DR (Normal)",
-          confidence: 0.982,
-          probabilities: [0.982, 0.010, 0.005, 0.002, 0.001],
-          val_mse_loss: 0.142,
-          peak_qwk: 0.8992,
-          bounding_boxes: [{ x: 0, y: 0, width: 224, height: 224 }],
-        } as DiagnosticState;
+        throw err;
       }
     })();
 
@@ -1208,7 +1204,14 @@ export default function Home() {
       });
     } catch (err) {
       console.error("Diagnosis pipeline failure", err);
-      setErrorMsg("DIAGNOSTIC PIPELINE ENCOUNTERED A RUNTIME EXCEPTION. RETRY WITH VALID RETINAL SCAN.");
+      const message = err instanceof Error ? err.message : "";
+      if (err instanceof DOMException && err.name === "AbortError") {
+        setErrorMsg("DIAGNOSTIC REQUEST TIMED OUT. VERIFY THE PYTHON BACKEND IS RESPONSIVE ON PORT 8000.");
+      } else if (message.toLowerCase().includes("failed to fetch") || message.toLowerCase().includes("networkerror")) {
+        setErrorMsg("BACKEND SERVER OFFLINE (PORT 8000). START IT VIA start_backend.bat OR npm run backend AND RETRY.");
+      } else {
+        setErrorMsg(`DIAGNOSTIC PIPELINE ERROR: ${message || "RETRY WITH A VALID RETINAL SCAN."}`);
+      }
     } finally {
       setLoading(false);
       setMorphState("eye");
@@ -2060,15 +2063,7 @@ export default function Home() {
                                     className="w-full h-full object-contain"
                                   />
                                 ) : (
-                                  previewUrl ? (
-                                    <img
-                                      src={previewUrl}
-                                      alt="Raw fundus fallback"
-                                      className="w-full h-full object-contain"
-                                    />
-                                  ) : (
-                                    <span className="text-xs text-neutral-500">NO HEATMAP AVAILABLE</span>
-                                  )
+                                  <span className="text-xs text-neutral-500">NO GRAD-CAM HEATMAP AVAILABLE</span>
                                 )}
                               </div>
                             ) : (
@@ -2092,8 +2087,8 @@ export default function Home() {
                                   return (
                                     <>
                                       {!isStageZero && activeBoxes.length > 0 ? (
-                                        <div className="absolute inset-0 p-2 pointer-events-none flex items-center justify-center">
-                                          <div className="relative w-full h-full max-w-[360px] max-h-[360px]">
+                                        <div className="absolute inset-0 pointer-events-none flex items-center justify-center">
+                                          <div className="relative aspect-square h-full max-w-full max-h-full">
                                             {activeBoxes.map((box, idx) => {
                                               const leftPct = (box.x / 224) * 100;
                                               const topPct = (box.y / 224) * 100;
@@ -2128,7 +2123,11 @@ export default function Home() {
                                           </div>
                                         </div>
                                       ) : (
-                                        <div className="absolute inset-0 flex items-center justify-center bg-black/40 text-neutral-400 text-xs font-mono">
+                                        <div className={`absolute bottom-2 left-2 right-2 p-1.5 border text-[9.5px] text-center font-mono backdrop-blur-md z-30 ${
+                                          theme === "light"
+                                            ? "bg-white/90 border-neutral-300 text-neutral-800"
+                                            : "bg-black/80 border-neutral-800 text-neutral-300"
+                                        }`}>
                                           {isStageZero
                                             ? (language === "hi" ? "सामान्य रेटिना: कोई लीज़न सीमा नहीं" : "STAGE 0 NORMAL: NO LESION BOUNDARIES")
                                             : "NO HIGH-INTENSITY BOUNDING BOXES DETECTED"}

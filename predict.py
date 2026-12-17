@@ -4,9 +4,16 @@ Supports single forward pass, Test Time Augmentation, and MC Dropout Uncertainty
 """
 
 import argparse
+import os
+import sys
 import numpy as np
 import torch
+import torch.nn as nn
 import torchvision.transforms.functional as TF
+
+BACKEND_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "backend")
+if BACKEND_DIR not in sys.path:
+    sys.path.insert(0, BACKEND_DIR)
 
 from preprocessing import preprocess_fundus_image
 from model import build_model
@@ -31,7 +38,7 @@ def load_tensor(image_path: str, device: torch.device) -> torch.Tensor:
 def predict(image_path: str, checkpoint_path: str, use_tta: bool = True, mc_samples: int = 10):
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     model = build_model(device)
-    model.load_state_dict(torch.load(checkpoint_path, map_location=device))
+    model.load_state_dict(torch.load(checkpoint_path, map_location=device, weights_only=True))
     model.eval()
 
     tensor = load_tensor(image_path, device)
@@ -48,10 +55,14 @@ def predict(image_path: str, checkpoint_path: str, use_tta: bool = True, mc_samp
         else:
             raw_score = model(tensor).item()
 
+    for m in model.modules():
+        if isinstance(m, nn.Dropout):
+            m.train()
     mc_preds = []
     with torch.no_grad():
         for _ in range(mc_samples):
-            mc_preds.append(model(tensor, mc_dropout=True).item())
+            mc_preds.append(model(tensor).item())
+    model.eval()
     
     uncertainty = float(np.std(mc_preds))
     stage = int(np.clip(round(raw_score), 0, 4))
@@ -60,7 +71,7 @@ def predict(image_path: str, checkpoint_path: str, use_tta: bool = True, mc_samp
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--image", required=True)
-    parser.add_argument("--checkpoint", default="best_model.pt")
+    parser.add_argument("--checkpoint", default=os.path.join("backend", "best_model.pt"))
     parser.add_argument("--tta", action="store_true")
     parser.add_argument("--mc_samples", type=int, default=10)
     args = parser.parse_args()

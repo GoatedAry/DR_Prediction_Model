@@ -1,8 +1,13 @@
+import os
 import sys
 import torch
 import numpy as np
 
-sys.path.append('..')
+PROJECT_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+DIA_MODEL_DIR = os.path.join(PROJECT_ROOT, "dia-model")
+if DIA_MODEL_DIR not in sys.path:
+    sys.path.insert(0, DIA_MODEL_DIR)
+
 from model import DRModel
 from preprocessing import get_stress_test_transforms
 from clinical_metrics import generate_clinical_report
@@ -11,7 +16,7 @@ def main():
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     print("Initializing stress testing pipeline for medical board networking and review.")
     
-    model = DRModel(num_classes=5).to(device)
+    model = DRModel(num_classes=5, pretrained=False).to(device)
     
     # Load actual weights before running
     # model.load_state_dict(torch.load('../best_weights.pth'))

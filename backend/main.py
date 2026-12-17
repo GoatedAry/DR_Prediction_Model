@@ -27,9 +27,9 @@ Endpoints:
 """
 
 import base64
+import importlib.util
 import io
 import os
-import sys
 from typing import Dict, Any, Optional
 from PIL import Image
 
@@ -42,22 +42,34 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-# ── Exclusively import from dia-model folder ─────────────────────────────────
+# ── Exclusively import from dia-model folder without shadowing root packages ─
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 PROJECT_ROOT = os.path.abspath(os.path.join(BASE_DIR, ".."))
 DIA_MODEL_DIR = os.path.join(PROJECT_ROOT, "dia-model")
 
-if DIA_MODEL_DIR not in sys.path:
-    sys.path.insert(0, DIA_MODEL_DIR)
 
-from model import DRModel, apply_test_time_augmentation
-from preprocessing import get_validation_transforms
-from clinical_triage import ClinicalTriageSystem
-from explainability import (
-    get_base_gradcam,
-    generate_standard_heatmap_overlay,
-    extract_bounding_box_coordinates,
-)
+def _load_dia_module(module_name: str):
+    path = os.path.join(DIA_MODEL_DIR, f"{module_name}.py")
+    spec = importlib.util.spec_from_file_location(f"dia_model.{module_name}", path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Could not load {module_name} from {DIA_MODEL_DIR}")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+_dia_model_mod = _load_dia_module("model")
+_dia_preproc_mod = _load_dia_module("preprocessing")
+_dia_triage_mod = _load_dia_module("clinical_triage")
+_dia_explain_mod = _load_dia_module("explainability")
+
+DRModel = _dia_model_mod.DRModel
+apply_test_time_augmentation = _dia_model_mod.apply_test_time_augmentation
+get_validation_transforms = _dia_preproc_mod.get_validation_transforms
+ClinicalTriageSystem = _dia_triage_mod.ClinicalTriageSystem
+get_base_gradcam = _dia_explain_mod.get_base_gradcam
+generate_standard_heatmap_overlay = _dia_explain_mod.generate_standard_heatmap_overlay
+extract_bounding_box_coordinates = _dia_explain_mod.extract_bounding_box_coordinates
 
 # ── App setup ────────────────────────────────────────────────────────────────
 
@@ -90,8 +102,10 @@ WEIGHTS_PATH = os.path.join(DIA_MODEL_DIR, "best_weights.pth")
 
 _model = DRModel(num_classes=5, pretrained=False).to(DEVICE)
 
-if os.path.exists(WEIGHTS_PATH):
-    _model.load_state_dict(torch.load(WEIGHTS_PATH, map_location=DEVICE))
+if not os.path.exists(WEIGHTS_PATH):
+    raise FileNotFoundError(f"Model weights not found at {WEIGHTS_PATH}")
+
+_model.load_state_dict(torch.load(WEIGHTS_PATH, map_location=DEVICE, weights_only=True))
 _model.eval()
 
 _triage_system = ClinicalTriageSystem(confidence_threshold=0.80, high_risk_stage=2)
@@ -174,7 +188,11 @@ def run_inference(image_bytes: bytes) -> dict:
     raw_bgr = cv2.imdecode(arr, cv2.IMREAD_COLOR)
 
     if raw_bgr is None:
-        raise ValueError("Could not decode image bytes — ensure format is PNG, JPEG, or DICOM.")
+        try:
+            pil_fallback = Image.open(io.BytesIO(image_bytes)).convert("RGB")
+            raw_bgr = cv2.cvtColor(np.array(pil_fallback), cv2.COLOR_RGB2BGR)
+        except Exception as exc:
+            raise ValueError("Could not decode image bytes — ensure format is PNG, JPEG, or supported image.") from exc
 
     quality_gate = calculate_quality_gate(raw_bgr)
 
@@ -196,7 +214,8 @@ def run_inference(image_bytes: bytes) -> dict:
     continuous_score = float(torch.sum(tta_probs * stage_indices).item())
 
     # 4. Grad-CAM & Heatmap Generation exclusively via dia-model/explainability.py
-    grayscale_cam = get_base_gradcam(_model, input_tensor, predicted_stage)
+    with torch.set_grad_enabled(True):
+        grayscale_cam = get_base_gradcam(_model, input_tensor, predicted_stage)
     heatmap_overlay_rgb = generate_standard_heatmap_overlay(grayscale_cam, pil_image, image_size=224)
     
     # Extract interactive JSON bounding box coordinates for explainability display
@@ -204,7 +223,9 @@ def run_inference(image_bytes: bytes) -> dict:
 
     # Convert heatmap overlay RGB to OpenCV BGR and encode to Base64 PNG Data URI
     heatmap_overlay_bgr = cv2.cvtColor(heatmap_overlay_rgb, cv2.COLOR_RGB2BGR)
-    _, buffer = cv2.imencode(".png", heatmap_overlay_bgr)
+    ok, buffer = cv2.imencode(".png", heatmap_overlay_bgr)
+    if not ok:
+        raise RuntimeError("Failed to encode Grad-CAM heatmap PNG.")
     b64_str = base64.b64encode(buffer).decode("utf-8")
     gradcam_base64 = f"data:image/png;base64,{b64_str}"
 
@@ -217,7 +238,7 @@ def run_inference(image_bytes: bytes) -> dict:
         "probabilities": [round(float(p), 4) for p in tta_probs.tolist()],
         "val_mse_loss": VAL_MSE_LOSS,
         "peak_qwk": PEAK_QWK,
-        "quality_gate": quality_gate.dict(),
+        "quality_gate": quality_gate.model_dump(),
         "gradcam_base64": gradcam_base64,
         "bounding_boxes": bounding_boxes,
     }
@@ -257,4 +278,5 @@ async def diagnose(file: UploadFile = File(...)):
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("main:app", host="0.0.0.0", port=8000, reload=True)
+    target = "backend.main:app" if os.getcwd() == PROJECT_ROOT else "main:app"
+    uvicorn.run(target, host="127.0.0.1", port=8000, reload=True)
